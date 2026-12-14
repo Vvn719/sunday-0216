@@ -1,5 +1,4 @@
 import vue from "@vitejs/plugin-vue";
-// import vuetify from 'vite-plugin-vuetify'
 
 import AutoImport from "unplugin-auto-import/vite";
 import Components from "unplugin-vue-components/vite";
@@ -30,6 +29,10 @@ export default defineConfig({
     }),
   ],
   define: { "process.env": {} },
+  build: {
+    // Keep the browser targets used by the previous Vite version.
+    target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
+  },
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
