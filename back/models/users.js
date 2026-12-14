@@ -50,37 +50,27 @@ const schema = new Schema(
   { versionKey: false }
 )
 
-// 在存資料前如果改密碼，判斷資料格式是不是 ok 的
-schema.pre('save', function (next) {
-  const user = this
-  if (user.isModified('password')) {
-    if (user.password.length >= 4 && user.password.length <= 15) {
-      // 將密碼使用 bcrypt 加密 10 次
-      user.password = bcrypt.hashSync(user.password, 10)
-    } else {
-      const error = new Error.ValidationError(null)
-      error.addError('password', new Error.ValidatorError({ message: '密碼須大於4個字，並且小於15個字' }))
-      next(error)
-      return
-    }
+function hashPassword (password) {
+  if (typeof password !== 'string' || password.length < 4 || password.length > 15) {
+    const error = new Error.ValidationError()
+    error.addError('password', new Error.ValidatorError({ message: '密碼須大於4個字，並且小於15個字' }))
+    throw error
   }
-  next()
+  return bcrypt.hashSync(password, 10)
+}
+
+schema.pre('save', function () {
+  if (this.isModified('password')) {
+    this.password = hashPassword(this.password)
+  }
 })
 
-// findOneAndUpdate 代表這是要更新的資料
-schema.pre('findOneAndUpdate', function (next) {
-  const user = this._update
-  if (user.password) {
-    if (user.password.length >= 4 && user.password.length <= 15) {
-      user.password = bcrypt.hashSync(user.password, 10)
-    } else {
-      const error = new Error.ValidationError(null)
-      error.addError('password', new Error.ValidatorError({ message: '密碼須大於4個字，並且小於15個字' }))
-      next(error)
-      return
-    }
+schema.pre('findOneAndUpdate', function () {
+  const update = this.getUpdate()
+  const fields = update?.$set && Object.hasOwn(update.$set, 'password') ? update.$set : update
+  if (fields && Object.hasOwn(fields, 'password')) {
+    fields.password = hashPassword(fields.password)
   }
-  next()
 })
 
 export default model('users', schema)
