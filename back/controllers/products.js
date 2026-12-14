@@ -122,7 +122,7 @@ export const editProduct = async (req, res) => {
         // category: []
       },
       // 更新找不到資料就直接建立一筆新的 upsert: true
-      { new: true }
+      { returnDocument: 'after' }
     )
     if (!result) {
       res.status(404).json({ success: false, message: '找不到' })

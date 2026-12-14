@@ -1,5 +1,5 @@
+import { unlink } from 'node:fs/promises'
 import { v2 as cloudinary } from 'cloudinary'
-import { CloudinaryStorage } from 'multer-storage-cloudinary'
 import multer from 'multer'
 
 cloudinary.config({
@@ -9,10 +9,10 @@ cloudinary.config({
 })
 
 const upload = multer({
-  storage: new CloudinaryStorage({ cloudinary }),
+  storage: multer.diskStorage({}),
   fileFilter (req, file, cb) {
     // 看上傳的檔案是否為 image 若不是則執行以下
-    if (!file.mimetype.startsWith('image')) {
+    if (!file.mimetype.startsWith('image/')) {
       cb(new multer.MulterError('LIMIT_FILE_FORMAT'), false)
     } else {
       cb(null, true)
@@ -21,11 +21,27 @@ const upload = multer({
   limits: {
     fileSize: 3000 * 3000
   }
-})
+}).fields([{ name: 'image', maxCount: 10 }])
+
+async function uploadImages (files) {
+  const uploaded = []
+
+  try {
+    for (const file of files) {
+      const image = await cloudinary.uploader.upload(file.path, { resource_type: 'image' })
+      uploaded.push({ ...file, filename: image.public_id, path: image.secure_url, size: image.bytes })
+    }
+    return uploaded
+  } catch (error) {
+    await Promise.allSettled(uploaded.map(file => cloudinary.uploader.destroy(file.filename)))
+    throw error
+  } finally {
+    await Promise.allSettled(files.map(file => unlink(file.path)))
+  }
+}
 
 export default (req, res, next) => {
-  // 一個 image 欄位
-  upload.fields([{ name: 'image', maxCount: 10 }])(req, res, error => {
+  upload(req, res, async error => {
     if (error instanceof multer.MulterError) {
       let message = '上傳錯誤'
       if (error.code === 'LIMIT_FILE_SIZE') {
@@ -33,11 +49,19 @@ export default (req, res, next) => {
       } else if (error.code === 'LIMIT_FILE_FORMAT') {
         message = '檔案格式錯誤'
       }
-      res.status(400).json({ success: false, message })
-    } else if (error) {
-      res.status(500).json({ success: false, message: '未知錯誤' })
-    } else {
-      next()
+      return res.status(400).json({ success: false, message })
     }
+    if (error) {
+      return res.status(500).json({ success: false, message: '未知錯誤' })
+    }
+
+    try {
+      if (req.files?.image) {
+        req.files.image = await uploadImages(req.files.image)
+      }
+    } catch {
+      return res.status(500).json({ success: false, message: '未知錯誤' })
+    }
+    next()
   })
 }
