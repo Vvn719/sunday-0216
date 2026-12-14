@@ -80,7 +80,7 @@ const router = createRouter({
         {
           path: 'products/:id',
           name: 'product',
-          component: () => import('@/views/front/ProductView.vue'),
+          component: () => import('@/views/front/Product.vue'),
           meta: {
             title: 'Sunday | NewArrival',
             login: false,
